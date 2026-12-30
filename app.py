@@ -8,15 +8,19 @@ st.set_page_config(
     layout="wide"
 )
 
-# Session state
-if "cube" not in st.session_state:
-    st.session_state.cube = cs.SOLVED
+# Initialize session state
+defaults = {
+    "cube": cs.SOLVED,
+    "start_cube": cs.SOLVED,
+    "scramble": [],
+    "result": None,
+    "step": 0
+}
 
-if "scramble" not in st.session_state:
-    st.session_state.scramble = []
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
 
-if "result" not in st.session_state:
-    st.session_state.result = None
 
 st.title("🧩 2x2 Rubik's Cube AI Solver")
 
@@ -35,10 +39,10 @@ algorithm = st.selectbox(
 
 st.caption(
     "A* uses path cost and heuristic value. "
-    "GBFS prioritizes the heuristic value."
+    "GBFS prioritizes heuristic value."
 )
 
-# Display cube
+# Cube display
 st.subheader("Current Cube")
 
 COLOR_EMOJI = {
@@ -50,10 +54,10 @@ COLOR_EMOJI = {
     "O": "🟧"
 }
 
-for face in cs.FACES:
-    start = list(cs.FACES).index(face) * 4
-    stickers = cs.SOLVED[start:start+4]
-    current = st.session_state.cube[start:start+4]
+for index, face in enumerate(cs.FACES):
+
+    start = index * 4
+    current = st.session_state.cube[start:start + 4]
 
     symbols = " ".join(
         COLOR_EMOJI[c] for c in current
@@ -61,14 +65,15 @@ for face in cs.FACES:
 
     st.write(f"**{face} face:** {symbols}")
 
-st.write(
-    "Heuristic value:",
+
+st.metric(
+    "Heuristic Value",
     cs.heuristic(st.session_state.cube)
 )
 
 st.divider()
 
-# Controls
+# Scramble and solve controls
 col1, col2 = st.columns(2)
 
 with col1:
@@ -77,15 +82,17 @@ with col1:
         cube, sequence = cs.scramble_cube(5)
 
         st.session_state.cube = cube
+        st.session_state.start_cube = cube
         st.session_state.scramble = sequence
         st.session_state.result = None
+        st.session_state.step = 0
 
         st.rerun()
 
 with col2:
     if st.button("🤖 Solve Cube", use_container_width=True):
 
-        with st.spinner("AI is searching for a solution..."):
+        with st.spinner("AI is finding a solution..."):
 
             result = cs.solve(
                 st.session_state.cube,
@@ -94,15 +101,21 @@ with col2:
             )
 
         st.session_state.result = result
+        st.session_state.start_cube = st.session_state.cube
+        st.session_state.step = 0
 
-# Scramble information
+        st.rerun()
+
+
+# Display scramble
 if st.session_state.scramble:
     st.write(
         "**Scramble sequence:**",
         " ".join(st.session_state.scramble)
     )
 
-# Results
+
+# Display AI results
 if st.session_state.result is not None:
 
     result = st.session_state.result
@@ -110,47 +123,85 @@ if st.session_state.result is not None:
     st.divider()
     st.subheader("AI Solver Results")
 
-    st.metric("Explored Nodes", result["explored"])
+    col1, col2, col3 = st.columns(3)
 
-    st.metric(
-        "Execution Time",
-        f'{result["time"]:.6f} seconds'
-    )
+    col1.metric("Explored Nodes", result["explored"])
+    col2.metric("Execution Time", f'{result["time"]:.6f} s')
 
     if result["solved"]:
 
-        st.success("Solution found!")
+        solution = result["solution"]
+
+        col3.metric("Solution Length", len(solution))
+
+        st.success("AI solution found!")
 
         st.write(
             "**Solution moves:**",
-            " ".join(result["solution"]) or "Already solved"
+            " ".join(solution) if solution else "Already solved"
         )
 
-        st.metric(
-            "Solution Length",
-            len(result["solution"])
+        st.write(
+            f"**Progress:** {st.session_state.step} / {len(solution)} moves"
         )
 
-        # Apply the solution and verify
-        if st.button("Apply Solution"):
+        if len(solution) > 0:
 
-            final_state = st.session_state.cube
+            progress = st.session_state.step / len(solution)
 
-            for move in result["solution"]:
-                final_state = cs.apply_move(final_state, move)
+            st.progress(progress)
 
-            if final_state == cs.SOLVED:
-                st.session_state.cube = final_state
-                st.success("Cube successfully solved!")
+        # Step-by-step controls
+        st.subheader("Watch AI Solve the Cube")
+
+        next_col, reset_col = st.columns(2)
+
+        with next_col:
+
+            if st.button(
+                "➡️ Next Move",
+                disabled=st.session_state.step >= len(solution),
+                use_container_width=True
+            ):
+
+                move = solution[st.session_state.step]
+
+                st.session_state.cube = cs.apply_move(
+                    st.session_state.cube,
+                    move
+                )
+
+                st.session_state.step += 1
+
                 st.rerun()
+
+        with reset_col:
+
+            if st.button(
+                "🔄 Reset Steps",
+                use_container_width=True
+            ):
+
+                st.session_state.cube = st.session_state.start_cube
+                st.session_state.step = 0
+
+                st.rerun()
+
+        if st.session_state.step == len(solution):
+
+            if st.session_state.cube == cs.SOLVED:
+                st.success("🎉 Congratulations! Cube solved successfully!")
+
             else:
                 st.error("Solution verification failed.")
 
     else:
+
         st.warning(
             "No solution found within the search limit. "
             "Try a shorter scramble."
         )
+
 
 st.divider()
 
@@ -168,6 +219,8 @@ Performance measurements:
 - Explored nodes
 - Execution time
 - Solution length
+
+The application also demonstrates step-by-step solution playback.
 """)
 
-st.caption("Developed as an Artificial Intelligence academic project.")
+st.caption("Artificial Intelligence Academic Project")
